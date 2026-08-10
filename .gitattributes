@@ -1,0 +1,11 @@
+# The production image builds on Linux; normalize line endings so files are
+# identical regardless of which OS committed them.
+* text=auto eol=lf
+
+# Binary assets must never be converted.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.pdf binary

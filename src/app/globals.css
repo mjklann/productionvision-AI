@@ -1,0 +1,142 @@
+@import 'tailwindcss';
+
+/*
+  ProductionVision AI — design tokens.
+
+  Dark, single-theme by intent: this is professional production software, and
+  the interface should recede so venue photography and generated visualizations
+  carry the screen. The accent is a warm stage-light gold, not an AI gradient.
+*/
+
+@theme {
+  --color-ink: #0a0b0d;
+  --color-panel: #101215;
+  --color-panel-2: #16191d;
+  --color-panel-3: #1c2025;
+  --color-line: #23272d;
+  --color-line-strong: #313740;
+
+  --color-text: #eceef1;
+  --color-text-muted: #9aa0a6;
+  --color-text-dim: #6f757c;
+
+  --color-accent: #d4a857;
+  --color-accent-soft: #8a6f38;
+
+  --color-observed: #7fa8c9;
+  --color-inferred: #c99a5b;
+  --color-danger: #d97070;
+  --color-ok: #7fbf9a;
+
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: var(--color-ink);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 35%, transparent);
+    color: var(--color-text);
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+
+  /* Native select popups render light without this on Windows. */
+  select option {
+    background-color: var(--color-panel-2);
+    color: var(--color-text);
+  }
+}
+
+@layer components {
+  /* Uppercase micro-label used for section and field headings. */
+  .eyebrow {
+    font-size: 0.6875rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-text-dim);
+    font-weight: 500;
+  }
+
+  .rule {
+    height: 1px;
+    background: linear-gradient(
+      to right,
+      var(--color-line-strong),
+      var(--color-line) 40%,
+      transparent
+    );
+  }
+}
+
+/* Restrained motion only — no bouncing, no long easings. */
+@keyframes pv-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pv-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes pv-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+.animate-fade-up {
+  animation: pv-fade-up 0.28s ease-out both;
+}
+
+.animate-pulse-dot {
+  animation: pv-pulse 1.4s ease-in-out infinite;
+}
+
+.animate-sweep {
+  animation: pv-sweep 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .animate-pulse-dot,
+  .animate-sweep {
+    animation: none;
+  }
+}

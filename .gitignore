@@ -1,0 +1,21 @@
+node_modules/
+.next/
+out/
+build/
+dist/
+
+# Local object storage (uploads + generated visualizations)
+.data/
+
+# Secrets — never commit
+.env
+.env.local
+.env.*.local
+
+# Tooling
+*.tsbuildinfo
+next-env.d.ts
+.vscode/
+.DS_Store
+Thumbs.db
+coverage/
