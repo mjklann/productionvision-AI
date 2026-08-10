@@ -154,11 +154,19 @@ explicitly to override, including forcing `mock` on one stage while the others r
 ### AI provider setup
 
 **Gemini** (recommended first — cheapest path to a real run). Create a key at
-<https://aistudio.google.com/apikey>, then:
+<https://aistudio.google.com/apikey>, then set `GEMINI_API_KEY` in `.env.local`.
+
+Edit the file in a text editor rather than appending from a shell. On Windows,
+PowerShell's `>>` writes **UTF-16**, which dotenv cannot parse — the key is then
+silently ignored and the app stays in demo mode. If you must do it from
+PowerShell, force the encoding:
 
 ```bash
-echo "GEMINI_API_KEY=your-key-here" >> .env.local
+Add-Content -Path .env.local -Value "GEMINI_API_KEY=your-key-here" -Encoding utf8
 ```
+
+To confirm the key was picked up, check `/api/health` — `providers.vision`
+should read `gemini/...` rather than `mock/...`.
 
 **OpenAI.** Create a key at <https://platform.openai.com/api-keys>, add `OPENAI_API_KEY`, then set
 whichever interfaces you want it to serve, e.g. `LLM_PROVIDER=openai`.
@@ -236,23 +244,85 @@ models stay comparable.
 
 ### Adding a database or object store
 
-- **Database:** implement `ConceptRunRepository` and return it from `getConceptRunRepository()`.
-- **Object store:** implement `StorageProvider` and return it from `getStorageProvider()`.
+- **Database:** Postgres ships in [`postgres-repository.ts`](src/lib/domain/postgres-repository.ts)
+  and activates automatically when `DATABASE_URL` is set; without it the app falls back to the
+  in-memory repository so local development needs no services. To use a different engine, implement
+  `ConceptRunRepository` and return it from `getConceptRunRepository()`.
+- **Object store:** Cloudflare R2 ships in [`r2.ts`](src/lib/storage/r2.ts) and activates when its
+  credentials are present. Any S3-compatible host works via `R2_ENDPOINT`.
+
+The schema is plain SQL in [`migrations/`](migrations), applied at boot under a Postgres advisory
+lock so concurrent instances cannot race. Set `MIGRATE_ON_BOOT=false` to move them to a Railway
+pre-deploy command instead. There is no ORM: model output is stored as JSONB and re-validated with
+the same Zod schemas on read, so a historical row that no longer satisfies the contract fails
+loudly rather than silently.
 
 ---
 
-## Deployment
+## Deployment (Railway)
 
-The app is a standard Next.js application and deploys anywhere Next runs (Vercel, a container, a
-Node host). Two things to change before deploying beyond a laptop:
+The app ships with a `Dockerfile` (Next.js standalone output) and a `railway.json`. Railway runs
+long-lived containers rather than serverless functions, which suits this app: the SSE pipeline is
+not fighting a function timeout.
 
-1. **Storage.** The local filesystem adapter assumes a persistent writable disk. On an ephemeral
-   platform, implement an S3-compatible or Supabase Storage adapter behind `StorageProvider`.
-2. **Run persistence.** The in-memory `ConceptRunRepository` is per-process. Any multi-instance
-   deployment needs a real database behind that interface.
+**Use a separate Railway project**, not another service inside an existing one. The project is
+Railway's isolation boundary for environment variables, private networking and deploy history, and
+private networking (`*.railway.internal`) only works within a project.
 
-Set the provider keys as platform secrets. `maxDuration` on the pipeline route is 300s because image
-generation is slow — check your platform's ceiling.
+Target shape:
+
+```
+Railway project: productionvision
+  ├─ web       (this repo, built from Dockerfile)
+  ├─ postgres  (its own instance — do not share with another product)
+  └─ worker    (later, when runs move off the request path)
+Cloudflare R2  → venue photographs + generated visualizations
+```
+
+### Steps
+
+1. Push this repo to GitHub.
+2. Create a new Railway project and add this repo as a service. It will detect `railway.json` and
+   build from the `Dockerfile`.
+3. Add a **Postgres** service to the same project. Railway injects `DATABASE_URL` automatically;
+   migrations then run on first boot.
+4. Create a **Cloudflare R2** bucket and set `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and
+   `R2_SECRET_ACCESS_KEY`. Object storage switches over automatically once those are present.
+5. Set `GEMINI_API_KEY` (and any model overrides) as Railway variables.
+6. Health check is already configured at `/api/health`; it returns 503 when a configured database is
+   unreachable, so Railway will not route traffic to an instance that cannot persist.
+
+### Before real customers
+
+- **Authentication.** There is none yet. Everything is attributed to the bootstrap account in
+  [`tenancy.ts`](src/lib/tenancy.ts). Deploying publicly with a real provider key and no auth means
+  anyone who finds the URL can spend your credits.
+- **Rate limiting** per account and per IP.
+- **Postgres backups.** Turn them on before there is data worth losing.
+- **Move runs off the request path.** A client disconnect still loses in-flight work you have
+  already paid for. The `runs` table is shaped for a worker to pick up.
+
+### Multi-tenancy
+
+Every table carries `account_id`, and every foreign key is composite on `(account_id, id)` — a
+cross-tenant reference is a constraint violation, not something an application bug can produce.
+`ConceptRunRepository` requires a `TenantScope` on every method, so an unscoped query is a type
+error. Object keys are `<accountId>/<namespace>/<object>` and `/api/files/*` refuses any key whose
+account does not match the caller's scope, returning 404 rather than 403 so it cannot be used to
+probe for another tenant's objects.
+
+### Usage metering
+
+Every billable provider call writes a row to `usage_events` with provider, model, token counts and
+image counts. `estimated_cost_usd` is deliberately left `NULL` until per-model rate cards are
+configured — the units are recorded truthfully rather than priced by guesswork. This is the data a
+subscription or pay-as-you-go model prices off, and it cannot be backfilled, which is why it is
+captured from the first run.
+
+### Other platforms
+
+Nothing here is Railway-specific. The Dockerfile runs anywhere; on a serverless platform check the
+function timeout against `maxDuration` on the pipeline route (300s) since image generation is slow.
 
 ---
 

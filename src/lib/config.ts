@@ -38,6 +38,37 @@ function env(name: string): string | undefined {
 }
 
 /**
+ * Values that are obviously copied straight from the setup docs.
+ *
+ * Treating these as "no key" keeps the app in demo mode with a clear banner,
+ * instead of appearing live and then failing every request with a credentials
+ * error that looks like a real problem.
+ */
+const PLACEHOLDER_KEY_PATTERN =
+  /^(your[-_ ]?(api[-_ ]?)?key([-_ ]?here)?|<[^>]+>|xxx+|todo|changeme|placeholder|sk-xxx.*)$/i;
+
+// getConfig() runs on every request, so the warning is emitted once per key.
+const warnedPlaceholders = new Set<string>();
+
+function apiKey(name: string): string | undefined {
+  const value = env(name);
+  if (!value) return undefined;
+
+  if (PLACEHOLDER_KEY_PATTERN.test(value)) {
+    if (!warnedPlaceholders.has(name)) {
+      warnedPlaceholders.add(name);
+      console.warn(
+        `[pv-ai] ${name} looks like a placeholder ("${value}") — treating it as unset. ` +
+          `Replace it with a real key to leave demo mode.`,
+      );
+    }
+    return undefined;
+  }
+
+  return value;
+}
+
+/**
  * Resolve a provider for one AI interface.
  *
  * Explicit env wins. Otherwise we auto-detect from whichever key is present so
@@ -60,7 +91,7 @@ function resolveProvider(
 }
 
 export function getConfig(): AppConfig {
-  const keys = { gemini: env('GEMINI_API_KEY'), openai: env('OPENAI_API_KEY') };
+  const keys = { gemini: apiKey('GEMINI_API_KEY'), openai: apiKey('OPENAI_API_KEY') };
 
   const visionProvider = resolveProvider(env('VISION_PROVIDER'), ['gemini', 'openai'], keys);
   const llmProvider = resolveProvider(env('LLM_PROVIDER'), ['gemini', 'openai'], keys);
